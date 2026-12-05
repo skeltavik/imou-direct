@@ -12,6 +12,7 @@ import datetime as dt
 import hashlib
 import hmac
 import json
+import logging
 import secrets
 import string
 import time
@@ -28,6 +29,9 @@ BOOTSTRAP_HOST = "https://app-v3.easy4ipcloud.com:443"
 CONTENT_TYPE = "application/json; charset=utf-8"
 SAAS_PREFIX = "/pcs/v1/"
 SUCCESS_CODE = 10000
+# Preserve the existing PCS authentication classification; no public PCS code table.
+_INVALID_AUTH_CODE = 22001
+_LOGGER = logging.getLogger(__name__)
 
 
 class ImouCloudError(Exception):
@@ -311,22 +315,40 @@ class ImouCloudClient:
         except (OSError, TimeoutError) as error:
             raise ImouCannotConnect("Unable to reach the Imou service") from error
 
+        # Never include server-controlled descriptions, response bodies, or headers
+        # in diagnostics: they may contain account or session credentials.
         try:
             payload = json.loads(response_body)
-        except (UnicodeDecodeError, json.JSONDecodeError) as error:
-            raise ImouProtocolError(
-                f"Imou returned non-JSON data (HTTP {status})"
-            ) from error
-        if not isinstance(payload, dict):
-            raise ImouProtocolError("Imou returned an invalid response")
-        code = payload.get("code")
-        if code != SUCCESS_CODE:
-            description = str(payload.get("desc") or "request rejected")[:160]
-            if code == 22001 or api == "user.account.GetToken":
-                raise ImouInvalidAuth(description)
-            raise ImouCloudError(f"Imou API error {code}: {description}")
+        except (UnicodeDecodeError, ValueError):
+            payload = None
+        code = payload.get("code") if isinstance(payload, dict) else None
+        valid_code = type(code) is int and 10000 <= code <= 99999
+        if not (200 <= status < 300) or not valid_code or code != SUCCESS_CODE:
+            _LOGGER.warning(
+                "Imou PCS request failed: api=%s http=%d code=%s",
+                api,
+                status,
+                code if valid_code else "missing_or_invalid",
+            )
+            if status == 429 or 500 <= status < 600:
+                raise ImouCannotConnect("Imou service unavailable or rate limited")
+            if not valid_code:
+                raise ImouProtocolError("Imou returned an invalid response code")
+            if code == _INVALID_AUTH_CODE and (
+                200 <= status < 300 or status in (400, 401, 403)
+            ):
+                raise ImouInvalidAuth("Imou rejected the authentication request")
+            if not 200 <= status < 300:
+                raise ImouProtocolError("Imou returned an unsuccessful HTTP status")
+            raise ImouCloudError(f"Imou API error {code}")
         response_data = payload.get("data")
         if not isinstance(response_data, dict):
+            _LOGGER.warning(
+                "Imou PCS response missing data: api=%s http=%d code=%d",
+                api,
+                status,
+                code,
+            )
             raise ImouProtocolError("Imou response has no data object")
         return response_data
 
@@ -354,6 +376,9 @@ class ImouCloudClient:
             sha256_key=password_sha256,
         )
         if token_data.get("failNum") not in (None, "", 0, "0"):
+            _LOGGER.warning(
+                "Imou PCS user.account.GetToken response reported authentication failure"
+            )
             raise ImouInvalidAuth("Imou rejected the account credentials")
         try:
             token_username = "token/" + str(token_data["username"])
