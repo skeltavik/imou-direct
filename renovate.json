@@ -2,5 +2,20 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "Keep TypeScript on the Scrypted SDK 0.5.66 compiler line until its build toolchain supports newer majors (PR #31).",
+      "matchManagers": [
+        "npm"
+      ],
+      "matchFileNames": [
+        "scrypted/plugins/imou-direct/package.json"
+      ],
+      "matchPackageNames": [
+        "typescript"
+      ],
+      "allowedVersions": "<6.0.0"
+    }
   ]
 }
