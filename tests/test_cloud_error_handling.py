@@ -51,9 +51,11 @@ class CloudErrorTests(unittest.TestCase):
             return Response(body, status)
 
         client = _CLOUD.ImouCloudClient(urlopen=urlopen)
-        with self.assertLogs(_CLOUD.__name__, level="WARNING") as logs:
-            with self.assertRaises(expected) as raised:
-                client.login("private@example.test", "private-password")
+        with (
+            self.assertLogs(_CLOUD.__name__, level="WARNING") as logs,
+            self.assertRaises(expected) as raised,
+        ):
+            client.login("private@example.test", "private-password")
         self.assertIs(type(raised.exception), expected)
         self.assertEqual(len(calls), 1)
         diagnostic = " ".join(logs.output) + str(raised.exception)
@@ -122,7 +124,7 @@ class CloudErrorTests(unittest.TestCase):
         for country in ("FR", "BE"):
             requests = []
 
-            def urlopen(request, *, timeout):
+            def urlopen(request, *, timeout, requests=requests, country=country):
                 requests.append(request)
                 if len(requests) == 1:
                     payload = {"code": 10000, "data": {
@@ -161,9 +163,11 @@ class CloudErrorTests(unittest.TestCase):
                 )
             return Response(b'{"code":12116}')
 
-        with self.assertLogs(_CLOUD.__name__, level="WARNING"):
-            with self.assertRaises(_CLOUD.ImouCloudError) as raised:
-                _CLOUD.ImouCloudClient(urlopen=urlopen).login("test", "secret")
+        with (
+            self.assertLogs(_CLOUD.__name__, level="WARNING"),
+            self.assertRaises(_CLOUD.ImouCloudError) as raised,
+        ):
+            _CLOUD.ImouCloudClient(urlopen=urlopen).login("test", "secret")
         self.assertIs(type(raised.exception), _CLOUD.ImouCloudError)
         self.assertEqual(len(calls), 2)
         self.assertEqual(calls[1].get_header("X-pcs-date"), headers["x-pcs-date"])
