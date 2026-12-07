@@ -24,8 +24,13 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.15"
+      - name: Set up Aikido Safe Chain
+        run: bash .github/scripts/setup-safe-chain.sh python pip
       - name: Install test dependencies
-        run: python -m pip install --requirement requirements-test.txt
+        run: |
+          test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
+          test "$(command -v python)" = "$HOME/.safe-chain/shims/python"
+          python -m pip install --require-hashes --requirement requirements-test.txt
       - name: Run offline gate
         run: |
           ruff check custom_components tests
@@ -77,8 +82,14 @@ jobs:
           # Match the runtime used to validate the compiler fix in PR #31.
           node-version: "24.23.0"
           package-manager-cache: false
+      - name: Set up Aikido Safe Chain
+        working-directory: ${{ github.workspace }}
+        run: bash .github/scripts/setup-safe-chain.sh npm
       - name: Install locked dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: |
+          test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
+          test "$(command -v npm)" = "$HOME/.safe-chain/shims/npm"
+          npm ci --ignore-scripts --no-audit --no-fund
       - name: Run Scrypted tests
         run: npm test
       - name: Typecheck Scrypted plugin
