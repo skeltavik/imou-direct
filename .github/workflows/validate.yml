@@ -24,8 +24,13 @@ jobs:
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: "3.15"
+      - name: Set up Aikido Safe Chain
+        run: bash .github/scripts/setup-safe-chain.sh python pip
       - name: Install test dependencies
-        run: python -m pip install --requirement requirements-test.txt
+        run: |
+          test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
+          test "$(command -v python)" = "$HOME/.safe-chain/shims/python"
+          python -m pip install --no-cache-dir --require-hashes --requirement requirements-test.txt
       - name: Run offline gate
         run: |
           ruff check custom_components tests
@@ -44,17 +49,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
       - name: Run Hassfest validation
-        uses: home-assistant/actions/hassfest@d56d093b9ab8d2105bc0cb6ee9bcc0ef4ec8b96d
+        run: |
+          echo "::add-matcher::$GITHUB_WORKSPACE/.github/hassfest/problem-matcher.json"
+          docker run --rm --volume "$GITHUB_WORKSPACE:/github/workspace" ghcr.io/home-assistant/hassfest@sha256:fde7847abc1fcbd73ca89b69b11b2d0335111fd001d6e5c03770d4a098ebd761
 
   hacs:
     name: HACS validation
     runs-on: ubuntu-latest
     steps:
       - name: Run HACS validation
-        uses: hacs/action@d556e736723344f83838d08488c983a15381059a
-        with:
-          category: integration
-          ignore: brands
+        uses: docker://ghcr.io/hacs/action@sha256:cd00fe11ceb74bd469c8511c32d37020c6bb42542d42d37a75be0878c28912a1
+        env:
+          INPUT_CATEGORY: integration
+          INPUT_IGNORE: 'brands'
+          INPUT_REPOSITORY: ''
+          INPUT_COMMENT: 'true'
+          INPUT_GITHUB_TOKEN: ${{ github.token }}
 
   scrypted:
     name: Scrypted validation
@@ -74,11 +84,18 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # Match the runtime used to validate the compiler fix in PR #31.
+          # Use a security-patched release in the supported Node 24 line.
           node-version: "24.24.0"
           package-manager-cache: false
+      - name: Set up Aikido Safe Chain
+        working-directory: ${{ github.workspace }}
+        run: bash .github/scripts/setup-safe-chain.sh npm
       - name: Install locked dependencies
-        run: npm ci --ignore-scripts --no-audit --no-fund
+        run: |
+          test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
+          test "$(command -v npm)" = "$HOME/.safe-chain/shims/npm"
+          cache="$(mktemp -d "$RUNNER_TEMP/safe-chain-npm.XXXXXX")"
+          npm ci --cache "$cache" --ignore-scripts --no-audit --no-fund
       - name: Run Scrypted tests
         run: npm test
       - name: Typecheck Scrypted plugin
