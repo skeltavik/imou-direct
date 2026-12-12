@@ -84,8 +84,8 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          # Match the runtime used to validate the compiler fix in PR #31.
-          node-version: "24.23.0"
+          # Use a security-patched release in the supported Node 24 line.
+          node-version: "24.24.0"
           package-manager-cache: false
       - name: Set up Aikido Safe Chain
         working-directory: ${{ github.workspace }}
