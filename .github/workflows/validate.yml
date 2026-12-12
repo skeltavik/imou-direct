@@ -30,7 +30,7 @@ jobs:
         run: |
           test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
           test "$(command -v python)" = "$HOME/.safe-chain/shims/python"
-          python -m pip install --require-hashes --requirement requirements-test.txt
+          python -m pip install --no-cache-dir --require-hashes --requirement requirements-test.txt
       - name: Run offline gate
         run: |
           ruff check custom_components tests
@@ -94,7 +94,8 @@ jobs:
         run: |
           test "$(command -v safe-chain)" = "$HOME/.safe-chain/bin/safe-chain"
           test "$(command -v npm)" = "$HOME/.safe-chain/shims/npm"
-          npm ci --ignore-scripts --no-audit --no-fund
+          cache="$(mktemp -d "$RUNNER_TEMP/safe-chain-npm.XXXXXX")"
+          npm ci --cache "$cache" --ignore-scripts --no-audit --no-fund
       - name: Run Scrypted tests
         run: npm test
       - name: Typecheck Scrypted plugin
