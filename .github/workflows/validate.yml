@@ -111,3 +111,17 @@ jobs:
           sha256sum out/plugin.zip
       - name: Verify package metadata and lockfile unchanged
         run: git diff --exit-code -- package.json package-lock.json
+
+  addon-build:
+    name: Build-only pinned add-on validation
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Build add-on without deployment
+        run: docker build --pull --platform linux/amd64 --tag imou-direct-addon-ci:test imou_direct_addon
